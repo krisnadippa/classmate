@@ -135,6 +135,39 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, db, created: newSantri });
     }
 
+    case 'updateSantri': {
+      const p = payload as Partial<Santri> & { santriId?: string };
+      const targetId = p.santriId || p.id;
+      const santri = db.santri.find((s) => s.id === targetId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      if (!p.nama?.trim() || !p.nis?.trim()) {
+        return NextResponse.json({ error: 'Nama dan NIS wajib diisi.' }, { status: 400 });
+      }
+      if (db.santri.some((s) => s.id !== santri.id && s.nis === p.nis!.trim())) {
+        return NextResponse.json({ error: 'NIS sudah digunakan santri lain.' }, { status: 400 });
+      }
+      santri.nama = p.nama.trim();
+      santri.nis = p.nis.trim();
+      santri.kelas = p.kelas?.trim() || santri.kelas;
+      santri.asrama = p.asrama?.trim() || santri.asrama;
+      santri.kamar = p.kamar?.trim() || santri.kamar;
+      santri.namaWali = p.namaWali?.trim() || '-';
+      santri.noWaWali = p.noWaWali?.trim() || '-';
+      santri.limitHarian = Math.max(0, Number(p.limitHarian ?? santri.limitHarian));
+      if (p.status) santri.status = p.status;
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, updated: santri });
+    }
+
+    case 'deleteSantri': {
+      const { santriId } = payload as { santriId: string };
+      const idx = db.santri.findIndex((s) => s.id === santriId);
+      if (idx === -1) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      db.santri.splice(idx, 1);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
+    }
+
     case 'updateSantriPhoto': {
       const { santriId, fotoUrl } = payload as { santriId: string; fotoUrl: string };
       const santri = db.santri.find((s) => s.id === santriId);
@@ -276,6 +309,31 @@ export async function POST(req: NextRequest) {
       db.produkKantin.push(produk);
       await writeDb(db);
       return NextResponse.json({ ok: true, db, produk });
+    }
+
+    case 'updateProdukKantin': {
+      const p = payload as Partial<ProdukKantin> & { produkId?: string };
+      const targetId = p.produkId || p.id;
+      const produk = db.produkKantin.find((x) => x.id === targetId);
+      if (!produk) return NextResponse.json({ error: 'Produk tidak ditemukan.' }, { status: 404 });
+      if (!p.nama?.trim() || Number(p.harga) <= 0) {
+        return NextResponse.json({ error: 'Nama dan harga produk wajib valid.' }, { status: 400 });
+      }
+      produk.nama = p.nama.trim();
+      if (p.kategori) produk.kategori = p.kategori;
+      produk.harga = Number(p.harga);
+      produk.stok = Math.max(0, Number(p.stok ?? produk.stok));
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, produk });
+    }
+
+    case 'deleteProdukKantin': {
+      const { produkId } = payload as { produkId: string };
+      const idx = db.produkKantin.findIndex((x) => x.id === produkId);
+      if (idx === -1) return NextResponse.json({ error: 'Produk tidak ditemukan.' }, { status: 404 });
+      db.produkKantin.splice(idx, 1);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
     }
 
     case 'generateTagihanBulanan': {

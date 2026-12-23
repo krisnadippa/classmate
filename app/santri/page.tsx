@@ -2,13 +2,28 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { IdCard, Wallet, Eye, Search, UserPlus, CalendarCheck2 } from 'lucide-react';
+import {
+  IdCard,
+  Wallet,
+  Eye,
+  Search,
+  UserPlus,
+  CalendarCheck2,
+  Pencil,
+  Trash2,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
 import { usePondok } from '@/components/PondokProvider';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { formatRupiah } from '@/lib/format';
+import { Santri } from '@/lib/types';
 
 export default function SantriPage() {
-  const { db, loading } = usePondok();
+  const { db, loading, busy, runAction } = usePondok();
   const [searchSantri, setSearchSantri] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Santri | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   if (loading || !db) {
     return <div className="text-sm text-slate-500">Memuat list santri...</div>;
@@ -24,6 +39,18 @@ export default function SantriPage() {
       s.kamar.toLowerCase().includes(q)
     );
   });
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setFeedback(null);
+    const res = await runAction('deleteSantri', { santriId: deleteTarget.id });
+    if (!res.ok) {
+      setFeedback({ type: 'err', text: res.error || 'Gagal menghapus data santri.' });
+    } else {
+      setFeedback({ type: 'ok', text: `Data santri "${deleteTarget.nama}" berhasil dihapus.` });
+    }
+    setDeleteTarget(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -58,6 +85,23 @@ export default function SantriPage() {
           </Link>
         </div>
       </div>
+
+      {feedback && (
+        <div
+          className={`flex items-center gap-2 px-4 py-3 rounded-xl text-xs font-medium ${
+            feedback.type === 'ok'
+              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+              : 'bg-rose-50 text-rose-700 border border-rose-200'
+          }`}
+        >
+          {feedback.type === 'ok' ? (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          ) : (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      )}
 
       {/* Tabel List Santri */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
@@ -131,12 +175,27 @@ export default function SantriPage() {
                           Detail
                         </Link>
                         <Link
+                          href={`/santri/${s.id}/edit`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 font-semibold hover:bg-amber-100"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Edit
+                        </Link>
+                        <Link
                           href={`/santri/kartu?id=${s.id}`}
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 font-semibold hover:bg-blue-100"
                         >
                           <IdCard className="w-3.5 h-3.5" />
                           Kartu
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(s)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-semibold hover:bg-rose-100"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Hapus
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -146,6 +205,17 @@ export default function SantriPage() {
           </table>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        variant="danger"
+        title="Hapus Data Santri?"
+        message={`Apakah Anda yakin ingin menghapus data santri "${deleteTarget?.nama}" (NIS ${deleteTarget?.nis})? Tindakan ini tidak dapat dibatalkan.`}
+        confirmLabel="Ya, Hapus Santri"
+        busy={busy}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleConfirmDelete}
+      />
     </div>
   );
 }

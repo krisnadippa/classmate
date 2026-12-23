@@ -12,7 +12,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { usePondok } from '@/components/PondokProvider';
-import { formatDateTimeID, formatRupiah } from '@/lib/format';
+import { formatDateID, formatDateTimeID, formatRupiah } from '@/lib/format';
 
 export default function DashboardPage() {
   const { db, loading } = usePondok();
@@ -38,10 +38,16 @@ export default function DashboardPage() {
   const totalSyahriahLunas = syahriahLunasList.reduce((acc, t) => acc + t.totalTagihan, 0);
   const totalSyahriahPending = syahriahPendingList.reduce((acc, t) => acc + t.totalTagihan, 0);
   const totalBookingAktif = db.bookingSambang.filter((b) => b.status === 'Terjadwal' || b.status === 'Check-In').length;
-
-  const target = db.settings.targetSyahriahBulanan || 1;
-  const targetPct = Math.min(100, Math.round((totalSyahriahLunas / target) * 100));
-  const sisaTarget = Math.max(0, target - totalSyahriahLunas);
+  const todayYmd = new Date().toISOString().slice(0, 10);
+  const sambangHariIni = db.bookingSambang.filter(
+    (b) => b.tanggal === todayYmd && b.status !== 'Dibatalkan' && b.status !== 'Ditolak'
+  );
+  const sambangTerdekat = db.bookingSambang
+    .filter((b) => b.status === 'Terjadwal' || b.status === 'Check-In' || b.status === 'Menunggu')
+    .slice(0, 4);
+  const pendingSambangCount = db.bookingSambang.filter((b) => b.status === 'Menunggu').length;
+  const absensiHariIni = (db.absensiSantri || []).filter((a) => a.tanggal === todayYmd);
+  const hadirHariIni = absensiHariIni.filter((a) => a.status === 'Hadir').length;
 
   const todayFormatted = new Date().toLocaleDateString('id-ID', {
     weekday: 'long',
@@ -201,67 +207,76 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Monthly Target Gauge */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between">
-          <div className="flex items-start justify-between">
+        {/* Jadwal Sambang & Kehadiran Hari Ini */}
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Target Syahriah</h2>
-              <p className="text-xs text-slate-400">Capaian bulan berjalan</p>
+              <h2 className="text-base font-bold text-slate-900">Agenda Sambang &amp; Absensi</h2>
+              <p className="text-xs text-slate-400">
+                {sambangHariIni.length > 0
+                  ? `${sambangHariIni.length} kunjungan dijadwalkan hari ini`
+                  : 'Jadwal kunjungan wali terdekat'}
+              </p>
             </div>
             <Link
-              href="/pengaturan"
-              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+              href="/sambang"
+              className="text-xs font-semibold px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 shrink-0"
             >
-              Atur Target
+              Kalender
             </Link>
           </div>
 
-          <div className="my-6 flex flex-col items-center justify-center">
-            <div className="relative w-44 h-24 overflow-hidden flex items-end justify-center">
-              <div className="w-44 h-44 rounded-full border-[14px] border-slate-100 border-b-transparent border-r-transparent -rotate-45" />
-              <svg viewBox="0 0 100 55" className="absolute inset-0 w-full h-full">
-                <path
-                  d="M 10 50 A 40 40 0 0 1 90 50"
-                  fill="none"
-                  stroke="#E2E8F0"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 10 50 A 40 40 0 0 1 90 50"
-                  fill="none"
-                  stroke="#2563EB"
-                  strokeWidth="10"
-                  strokeLinecap="round"
-                  strokeDasharray="125.6"
-                  strokeDashoffset={125.6 - (125.6 * targetPct) / 100}
-                />
-              </svg>
-              <div className="relative z-10 text-center pb-1">
-                <div className="text-2xl font-bold text-slate-900">{targetPct}%</div>
+          <div className="space-y-2 flex-1">
+            {sambangTerdekat.length === 0 ? (
+              <div className="py-6 text-center rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-400">
+                Belum ada jadwal sambang terjadwal.
               </div>
-            </div>
-            <p className="text-xs text-slate-500 mt-2 text-center">
-              Terkumpul <span className="font-semibold text-slate-700">{formatRupiah(totalSyahriahLunas)}</span> dari target{' '}
-              <span className="font-semibold text-slate-700">{formatRupiah(target)}</span>
-            </p>
+            ) : (
+              sambangTerdekat.map((b) => (
+                <div
+                  key={b.id}
+                  className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-slate-900 truncate">
+                      {b.santriNama}{' '}
+                      <span className="font-normal text-slate-500">({b.namaWali})</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      {b.hari}, {formatDateID(b.tanggal)} · {b.jam} ({b.jumlahTamu} tamu)
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                      b.status === 'Menunggu'
+                        ? 'bg-amber-100 text-amber-800'
+                        : b.status === 'Check-In'
+                        ? 'bg-indigo-100 text-indigo-700'
+                        : 'bg-blue-100 text-blue-700'
+                    }`}
+                  >
+                    {b.status === 'Menunggu' ? 'Request' : b.status}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
 
-          <div className="grid grid-cols-3 gap-2 pt-4 border-t border-slate-100 text-center">
-            <div>
-              <div className="text-[11px] text-slate-400">Target</div>
-              <div className="text-xs font-bold text-slate-800 mt-0.5">{formatRupiah(target)}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-400">Terkumpul</div>
-              <div className="text-xs font-bold text-emerald-600 mt-0.5">
-                {formatRupiah(totalSyahriahLunas)}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-400">Sisa</div>
-              <div className="text-xs font-bold text-blue-600 mt-0.5">{formatRupiah(sisaTarget)}</div>
-            </div>
+          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+            <Link href="/santri/absensi" className="text-slate-600 hover:text-blue-600 font-medium">
+              Absensi hari ini:{' '}
+              <span className="font-bold text-emerald-600">
+                {hadirHariIni}/{absensiHariIni.length || totalSantri} Hadir
+              </span>
+            </Link>
+            {pendingSambangCount > 0 && (
+              <Link
+                href="/sambang/permintaan"
+                className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 text-[11px] font-bold hover:bg-amber-200"
+              >
+                {pendingSambangCount} Request Wali
+              </Link>
+            )}
           </div>
         </div>
       </div>

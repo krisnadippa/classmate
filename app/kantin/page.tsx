@@ -29,6 +29,7 @@ export default function KantinPosPage() {
     trx?: TransaksiKantin;
   } | null>(null);
   const [scanMode, setScanMode] = useState<'kartu' | 'produk' | null>(null);
+  const [successTrx, setSuccessTrx] = useState<TransaksiKantin | null>(null);
   const barcodeRef = useRef<HTMLInputElement>(null);
 
   const matchedSantri = useMemo(() => {
@@ -178,6 +179,9 @@ export default function KantinPosPage() {
       )}.`,
       trx,
     });
+    if (trx) {
+      setSuccessTrx(trx);
+    }
     setCart({});
   };
 
@@ -501,6 +505,80 @@ export default function KantinPosPage() {
           }
         }}
       />
+
+      {/* Modal Popup Transaksi Berhasil */}
+      {successTrx && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="bg-gradient-to-br from-emerald-500 to-teal-600 px-6 py-6 text-white text-center space-y-2">
+              <div className="w-12 h-12 rounded-2xl bg-white/20 mx-auto flex items-center justify-center">
+                <CheckCircle2 className="w-7 h-7 text-white" />
+              </div>
+              <h3 className="text-lg font-bold">Transaksi Berhasil!</h3>
+              <p className="text-xs text-emerald-100 font-mono">{successTrx.kodeTransaksi}</p>
+            </div>
+
+            <div className="p-6 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Santri</span>
+                  <span className="font-bold text-slate-900">{successTrx.santriNama}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Kartu Barcode</span>
+                  <span className="font-mono font-semibold text-blue-600">
+                    {successTrx.santriBarcode}
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-bold uppercase text-slate-400">Detail Item</div>
+                {successTrx.items.map((item, idx) => (
+                  <div key={idx} className="flex justify-between text-slate-700">
+                    <span>
+                      {item.nama} × {item.qty}
+                    </span>
+                    <span className="font-semibold">
+                      {formatRupiah(item.harga * item.qty)}
+                    </span>
+                  </div>
+                ))}
+                <div className="pt-2 border-t border-slate-100 flex justify-between text-sm font-bold text-slate-900">
+                  <span>Total Bayar</span>
+                  <span className="text-rose-600">-{formatRupiah(successTrx.total)}</span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                <div>
+                  <div className="text-[10px] font-semibold uppercase text-emerald-700">
+                    Saldo Sebelum → Sisa Saldo
+                  </div>
+                  <div className="text-xs text-emerald-800 mt-0.5">
+                    {formatRupiah(successTrx.saldoSebelum)} →{' '}
+                    <span className="font-bold text-sm">
+                      {formatRupiah(successTrx.saldoSesudah)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSuccessTrx(null);
+                  setBarcodeInput('');
+                  setTimeout(() => barcodeRef.current?.focus(), 50);
+                }}
+                className="w-full py-3 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors"
+              >
+                Tutup &amp; Transaksi Baru
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
