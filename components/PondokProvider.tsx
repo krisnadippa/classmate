@@ -17,6 +17,25 @@ interface PondokContextValue {
 
 const PondokContext = createContext<PondokContextValue | null>(null);
 
+const CACHE_KEY = 'pondokdigital_db_cache_v1';
+
+function readCachedDb(): PondokDatabase | null {
+  try {
+    const raw = window.localStorage.getItem(CACHE_KEY);
+    return raw ? (JSON.parse(raw) as PondokDatabase) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedDb(data: PondokDatabase) {
+  try {
+    window.localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
 export function PondokProvider({ children }: { children: React.ReactNode }) {
   const [db, setDb] = useState<PondokDatabase | null>(null);
   const [loading, setLoading] = useState(true);
@@ -29,6 +48,7 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) throw new Error('Gagal memuat data pondok');
       const data = (await res.json()) as PondokDatabase;
       setDb(data);
+      writeCachedDb(data);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
@@ -39,6 +59,15 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      const cached = readCachedDb();
+      if (cached) {
+        setDb(cached);
+        setLoading(false);
+      }
+    });
+
     fetch('/api/db', { cache: 'no-store' })
       .then(async (res) => {
         if (!res.ok) throw new Error('Gagal memuat data pondok');
@@ -47,6 +76,7 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
       .then((data) => {
         if (!cancelled) {
           setDb(data);
+          writeCachedDb(data);
           setError(null);
           setLoading(false);
         }
@@ -76,7 +106,9 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
           return { ok: false, error: json.error || 'Aksi gagal dijalankan' };
         }
         if (json.db) {
-          setDb(json.db as PondokDatabase);
+          const nextDb = json.db as PondokDatabase;
+          setDb(nextDb);
+          writeCachedDb(nextDb);
         }
         return { ok: true, data: json as T };
       } catch (err) {

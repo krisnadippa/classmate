@@ -47,7 +47,7 @@ export function BarcodeScannerModal({
   const scannedOnceRef = useRef(false);
 
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('__rear__');
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -57,43 +57,17 @@ export function BarcodeScannerModal({
     let active = true;
 
     async function initDevices() {
-      setError(null);
-      setStarting(true);
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setError('Browser ini tidak mendukung akses kamera.');
+          setError('Browser ini tidak mendukung akses kamera (pastikan memakai HTTPS).');
           setStarting(false);
           return;
         }
-        // Request permission first so labels are populated
-        const tempStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        });
-        tempStream.getTracks().forEach((t) => t.stop());
-
         const videoInputs = await BrowserMultiFormatReader.listVideoInputDevices();
         if (!active) return;
         setDevices(videoInputs);
-
-        if (videoInputs.length === 0) {
-          setError('Tidak ada kamera yang terdeteksi pada perangkat ini.');
-          setStarting(false);
-          return;
-        }
-
-        const backCam = videoInputs.find((d) =>
-          /back|rear|environment/i.test(d.label)
-        );
-        setSelectedDeviceId((prev) => prev || backCam?.deviceId || videoInputs[0].deviceId);
-      } catch (err) {
-        if (!active) return;
-        const msg = err instanceof Error ? err.message : '';
-        if (/Permission|NotAllowed/i.test(msg)) {
-          setError('Izin kamera ditolak. Mohon izinkan akses kamera di browser Anda.');
-        } else {
-          setError('Gagal mengakses kamera. Pastikan kamera tidak sedang dipakai aplikasi lain.');
-        }
-        setStarting(false);
+      } catch {
+        // Ignore device enumeration errors; constraints mode will still try rear camera
       }
     }
 
@@ -107,7 +81,7 @@ export function BarcodeScannerModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !selectedDeviceId || !videoRef.current) return;
+    if (!open || !videoRef.current) return;
     let active = true;
     scannedOnceRef.current = false;
 
@@ -129,21 +103,38 @@ export function BarcodeScannerModal({
     setStarting(true);
     setError(null);
 
-    reader
-      .decodeFromVideoDevice(selectedDeviceId, videoRef.current, (result) => {
-        if (!active || scannedOnceRef.current) return;
-        if (result) {
-          const text = result.getText().trim();
-          if (text) {
-            scannedOnceRef.current = true;
-            playScanBeep();
-            controlsRef.current?.stop();
-            controlsRef.current = null;
-            onScan(text);
-            onClose();
-          }
+    const onDecode = (result: { getText: () => string } | undefined) => {
+      if (!active || scannedOnceRef.current) return;
+      if (result) {
+        const text = result.getText().trim();
+        if (text) {
+          scannedOnceRef.current = true;
+          playScanBeep();
+          controlsRef.current?.stop();
+          controlsRef.current = null;
+          setSelectedDeviceId('__rear__');
+          onScan(text);
+          onClose();
         }
-      })
+      }
+    };
+
+    const startPromise =
+      selectedDeviceId === '__rear__'
+        ? reader.decodeFromConstraints(
+            {
+              video: {
+                facingMode: { ideal: 'environment' },
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+              },
+            },
+            videoRef.current,
+            onDecode
+          )
+        : reader.decodeFromVideoDevice(selectedDeviceId, videoRef.current, onDecode);
+
+    startPromise
       .then((controls) => {
         if (!active) {
           controls.stop();
@@ -151,10 +142,21 @@ export function BarcodeScannerModal({
         }
         controlsRef.current = controls;
         setStarting(false);
+        // Refresh device list now that camera permission is granted
+        BrowserMultiFormatReader.listVideoInputDevices()
+          .then((list) => {
+            if (active && list.length > 0) setDevices(list);
+          })
+          .catch(() => {});
       })
-      .catch(() => {
+      .catch((err) => {
         if (!active) return;
-        setError('Tidak dapat memulai stream kamera yang dipilih.');
+        const msg = err instanceof Error ? err.message : '';
+        if (/Permission|NotAllowed/i.test(msg)) {
+          setError('Izin kamera ditolak. Mohon izinkan akses kamera di browser HP Anda.');
+        } else {
+          setError('Tidak dapat memulai kamera belakang. Pastikan memakai HTTPS & izin kamera aktif.');
+        }
         setStarting(false);
       });
 
@@ -169,6 +171,11 @@ export function BarcodeScannerModal({
 
   const switchCamera = () => {
     if (devices.length < 2) return;
+    if (selectedDeviceId === '__rear__') {
+      const nonBack = devices.find((d) => !/back|rear|environment|belakang/i.test(d.label));
+      setSelectedDeviceId(nonBack?.deviceId || devices[0].deviceId);
+      return;
+    }
     const idx = devices.findIndex((d) => d.deviceId === selectedDeviceId);
     const next = devices[(idx + 1) % devices.length];
     setSelectedDeviceId(next.deviceId);
