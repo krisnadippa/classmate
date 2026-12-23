@@ -1,0 +1,536 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { readDb, writeDb } from '@/lib/db';
+import { createInitialDatabase } from '@/lib/seed';
+import {
+  AbsensiSantri,
+  BookingSambang,
+  KabarSantri,
+  PondokDatabase,
+  ProdukKantin,
+  Santri,
+  SesiSambang,
+  TagihanSyahriah,
+  TransaksiKantin,
+  TopUpSaldo,
+} from '@/lib/types';
+
+function makeId(prefix: string) {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+const BULAN_ID = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+function getCurrentPeriod() {
+  const d = new Date();
+  const bulan = `${BULAN_ID[d.getMonth()]} ${d.getFullYear()}`;
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const jatuhTempo = `${yyyy}-${mm}-10`;
+  return { bulan, jatuhTempo };
+}
+
+function ensureAutoTagihan(
+  db: PondokDatabase,
+  targetBulan?: string,
+  targetJatuhTempo?: string
+): { added: number } {
+  const current = getCurrentPeriod();
+  const bulan = (targetBulan || current.bulan).trim();
+  const jatuhTempo = targetJatuhTempo || current.jatuhTempo;
+  const nominal = Number(db.settings.nominalSyahriahDefault || 0);
+  const now = new Date().toISOString();
+  const yymm = now.slice(2, 7).replace(/-/g, '');
+
+  let added = 0;
+  const activeSantri = db.santri.filter((s) => s.status === 'Aktif');
+  for (const santri of activeSantri) {
+    const exists = db.tagihanSyahriah.some(
+      (t) => t.santriId === santri.id && t.bulan.toLowerCase() === bulan.toLowerCase()
+    );
+    if (!exists) {
+      const inv: TagihanSyahriah = {
+        id: makeId('inv'),
+        kodeInvoice: `SYH-${yymm}-${String(db.tagihanSyahriah.length + 1).padStart(3, '0')}`,
+        santriId: santri.id,
+        santriNama: santri.nama,
+        noWaWali: santri.noWaWali,
+        bulan,
+        nominal,
+        diskon: 0,
+        totalTagihan: nominal,
+        status: 'Terkirim',
+        jatuhTempo,
+        createdAt: now,
+      };
+      db.tagihanSyahriah.unshift(inv);
+      added += 1;
+    }
+  }
+  return { added };
+}
+
+export async function GET() {
+  const db = await readDb();
+  let dirty = false;
+  if (!db.absensiSantri) {
+    db.absensiSantri = [];
+    dirty = true;
+  }
+  const { added } = ensureAutoTagihan(db);
+  if (added > 0 || dirty) {
+    await writeDb(db);
+  }
+  return NextResponse.json(db);
+}
+
+export async function POST(req: NextRequest) {
+  const body = await req.json();
+  const { action, payload } = body as { action: string; payload?: Record<string, unknown> };
+  const db = await readDb();
+  const now = new Date().toISOString();
+
+  switch (action) {
+    case 'addSantri': {
+      const p = payload as Partial<Santri>;
+      if (!p?.nama || !p?.nis) {
+        return NextResponse.json({ error: 'Nama dan NIS wajib diisi.' }, { status: 400 });
+      }
+      const nextNum = String(db.santri.length + 1).padStart(4, '0');
+      const barcode = p.barcode?.trim() || `PD-2026-${nextNum}`;
+      if (db.santri.some((s) => s.barcode === barcode || s.nis === p.nis)) {
+        return NextResponse.json({ error: 'NIS atau Barcode sudah terdaftar.' }, { status: 400 });
+      }
+      const newSantri: Santri = {
+        id: makeId('str'),
+        nis: p.nis.trim(),
+        barcode,
+        nama: p.nama.trim(),
+        asrama: p.asrama || 'Asrama Putra Al-Farabi',
+        kamar: p.kamar || 'Kamar 01',
+        kelas: p.kelas || 'VII A',
+        namaWali: p.namaWali || '-',
+        noWaWali: p.noWaWali || '-',
+        saldo: Number(p.saldo || 0),
+        limitHarian: Number(p.limitHarian || db.settings.limitJajanDefault),
+        fotoUrl: p.fotoUrl || '',
+        status: 'Aktif',
+        createdAt: now,
+      };
+      db.santri.unshift(newSantri);
+      ensureAutoTagihan(db);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, created: newSantri });
+    }
+
+    case 'updateSantriPhoto': {
+      const { santriId, fotoUrl } = payload as { santriId: string; fotoUrl: string };
+      const santri = db.santri.find((s) => s.id === santriId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      santri.fotoUrl = fotoUrl;
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
+    }
+
+    case 'topUpSaldo': {
+      const { santriId, nominal, metode, catatan } = payload as {
+        santriId: string;
+        nominal: number;
+        metode: TopUpSaldo['metode'];
+        catatan?: string;
+      };
+      const santri = db.santri.find((s) => s.id === santriId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      const amount = Number(nominal);
+      if (!amount || amount <= 0) {
+        return NextResponse.json({ error: 'Nominal top-up harus lebih dari 0.' }, { status: 400 });
+      }
+      santri.saldo += amount;
+      const topUp: TopUpSaldo = {
+        id: makeId('top'),
+        kodeTopUp: `TOP-${now.slice(2, 10).replace(/-/g, '')}-${String(db.topUpSaldo.length + 1).padStart(3, '0')}`,
+        santriId: santri.id,
+        santriNama: santri.nama,
+        nominal: amount,
+        metode: metode || 'Tunai Bendahara',
+        catatan: catatan || 'Isi saldo uang saku',
+        createdAt: now,
+      };
+      db.topUpSaldo.unshift(topUp);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, topUp });
+    }
+
+    case 'checkoutKantin': {
+      const { barcode, items, kasir } = payload as {
+        barcode: string;
+        items: { produkId: string; qty: number }[];
+        kasir?: string;
+      };
+      const santri = db.santri.find(
+        (s) => s.barcode.toLowerCase() === barcode?.trim().toLowerCase() || s.nis === barcode?.trim()
+      );
+      if (!santri) {
+        return NextResponse.json({ error: `Kartu dengan barcode "${barcode}" tidak ditemukan.` }, { status: 404 });
+      }
+      if (!items || items.length === 0) {
+        return NextResponse.json({ error: 'Keranjang belanja masih kosong.' }, { status: 400 });
+      }
+
+      let total = 0;
+      const resolvedItems: TransaksiKantin['items'] = [];
+      for (const reqItem of items) {
+        const produk = db.produkKantin.find((p) => p.id === reqItem.produkId);
+        if (!produk) {
+          return NextResponse.json({ error: 'Produk tidak ditemukan.' }, { status: 404 });
+        }
+        if (produk.stok < reqItem.qty) {
+          return NextResponse.json({ error: `Stok ${produk.nama} tidak mencukupi.` }, { status: 400 });
+        }
+        total += produk.harga * reqItem.qty;
+        resolvedItems.push({
+          produkId: produk.id,
+          nama: produk.nama,
+          harga: produk.harga,
+          qty: reqItem.qty,
+        });
+      }
+
+      // Check daily spending limit
+      const todayPrefix = now.slice(0, 10);
+      const spentToday = db.transaksiKantin
+        .filter((t) => t.santriId === santri.id && t.createdAt.startsWith(todayPrefix))
+        .reduce((acc, t) => acc + t.total, 0);
+
+      if (spentToday + total > santri.limitHarian) {
+        return NextResponse.json(
+          {
+            error: `Melebihi limit jajan harian santri (${santri.limitHarian.toLocaleString('id-ID')}). Terpakai hari ini: Rp ${spentToday.toLocaleString('id-ID')}.`,
+          },
+          { status: 400 }
+        );
+      }
+
+      if (santri.saldo < total) {
+        return NextResponse.json(
+          {
+            error: `Saldo ${santri.nama} tidak cukup (Saldo: Rp ${santri.saldo.toLocaleString('id-ID')}, Total: Rp ${total.toLocaleString('id-ID')}).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      // Deduct stock and balance atomically
+      for (const reqItem of items) {
+        const produk = db.produkKantin.find((p) => p.id === reqItem.produkId)!;
+        produk.stok -= reqItem.qty;
+      }
+
+      const saldoSebelum = santri.saldo;
+      santri.saldo -= total;
+      const saldoSesudah = santri.saldo;
+
+      const trx: TransaksiKantin = {
+        id: makeId('trx'),
+        kodeTransaksi: `KNT-${now.slice(2, 10).replace(/-/g, '')}-${String(db.transaksiKantin.length + 1).padStart(3, '0')}`,
+        santriId: santri.id,
+        santriNama: santri.nama,
+        santriBarcode: santri.barcode,
+        items: resolvedItems,
+        total,
+        saldoSebelum,
+        saldoSesudah,
+        kasir: kasir || 'Kasir Kantin Utama',
+        createdAt: now,
+      };
+      db.transaksiKantin.unshift(trx);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, transaksi: trx });
+    }
+
+    case 'addProdukKantin': {
+      const p = payload as Partial<ProdukKantin>;
+      if (!p?.nama || !p?.harga) {
+        return NextResponse.json({ error: 'Nama dan harga produk wajib diisi.' }, { status: 400 });
+      }
+      const produk: ProdukKantin = {
+        id: makeId('prd'),
+        kode: p.kode || `KTN-${String(db.produkKantin.length + 1).padStart(2, '0')}`,
+        nama: p.nama.trim(),
+        kategori: p.kategori || 'Makanan',
+        harga: Number(p.harga),
+        stok: Number(p.stok ?? 20),
+      };
+      db.produkKantin.push(produk);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, produk });
+    }
+
+    case 'generateTagihanBulanan': {
+      const { bulan, jatuhTempo } = (payload || {}) as {
+        bulan?: string;
+        jatuhTempo?: string;
+      };
+      const { added } = ensureAutoTagihan(db, bulan, jatuhTempo);
+      if (added > 0) {
+        await writeDb(db);
+      }
+      return NextResponse.json({ ok: true, db, added });
+    }
+
+    case 'createTagihan': {
+      const { santriId, bulan, nominal, diskon, jatuhTempo } = payload as {
+        santriId: string;
+        bulan: string;
+        nominal: number;
+        diskon?: number;
+        jatuhTempo: string;
+      };
+      const santri = db.santri.find((s) => s.id === santriId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      const nom = Number(nominal);
+      const disc = Number(diskon || 0);
+      const total = Math.max(0, nom - disc);
+      const inv: TagihanSyahriah = {
+        id: makeId('inv'),
+        kodeInvoice: `SYH-${now.slice(2, 7).replace(/-/g, '')}-${String(db.tagihanSyahriah.length + 1).padStart(3, '0')}`,
+        santriId: santri.id,
+        santriNama: santri.nama,
+        noWaWali: santri.noWaWali,
+        bulan: bulan || 'Januari 2027',
+        nominal: nom,
+        diskon: disc,
+        totalTagihan: total,
+        status: 'Terkirim',
+        jatuhTempo: jatuhTempo || now.slice(0, 10),
+        createdAt: now,
+      };
+      db.tagihanSyahriah.unshift(inv);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, invoice: inv });
+    }
+
+    case 'payTagihan': {
+      const { tagihanId, metodeBayar } = payload as {
+        tagihanId: string;
+        metodeBayar: TagihanSyahriah['metodeBayar'];
+      };
+      const inv = db.tagihanSyahriah.find((t) => t.id === tagihanId);
+      if (!inv) return NextResponse.json({ error: 'Tagihan tidak ditemukan.' }, { status: 404 });
+      inv.status = 'Lunas';
+      inv.metodeBayar = metodeBayar || 'QRIS';
+      inv.paidAt = now;
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, invoice: inv });
+    }
+
+    case 'addKabar': {
+      const p = payload as Partial<KabarSantri>;
+      const santri = db.santri.find((s) => s.id === p.santriId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      const kabar: KabarSantri = {
+        id: makeId('kbr'),
+        santriId: santri.id,
+        santriNama: santri.nama,
+        tanggal: p.tanggal || now.slice(0, 10),
+        kesehatan: p.kesehatan || 'SEHAT',
+        catatanKesehatan: p.catatanKesehatan || '-',
+        hafalan: p.hafalan || '-',
+        kegiatan: p.kegiatan || '-',
+        petugas: p.petugas || 'Musyrif Kamar',
+        createdAt: now,
+      };
+      db.kabarSantri.unshift(kabar);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, kabar });
+    }
+
+    case 'addAbsensi': {
+      const p = payload as Partial<AbsensiSantri>;
+      const santri = db.santri.find((s) => s.id === p.santriId);
+      if (!santri) return NextResponse.json({ error: 'Santri tidak ditemukan.' }, { status: 404 });
+      if (!db.absensiSantri) db.absensiSantri = [];
+      const absen: AbsensiSantri = {
+        id: makeId('abs'),
+        santriId: santri.id,
+        santriNama: santri.nama,
+        tanggal: p.tanggal || now.slice(0, 10),
+        sesi: p.sesi || 'KBM & Tahfidz Harian',
+        status: p.status || 'Hadir',
+        catatan: p.catatan || '-',
+        createdAt: now,
+      };
+      db.absensiSantri.unshift(absen);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, absen });
+    }
+
+    case 'addAbsensiBatch': {
+      const { tanggal, sesi, records } = payload as {
+        tanggal: string;
+        sesi: string;
+        records: { santriId: string; status: AbsensiSantri['status']; catatan?: string }[];
+      };
+      if (!tanggal || !sesi || !Array.isArray(records)) {
+        return NextResponse.json({ error: 'Data absensi tidak lengkap.' }, { status: 400 });
+      }
+      if (!db.absensiSantri) db.absensiSantri = [];
+
+      let savedCount = 0;
+      for (const rec of records) {
+        const santri = db.santri.find((s) => s.id === rec.santriId);
+        if (!santri) continue;
+        const existing = db.absensiSantri.find(
+          (a) =>
+            a.santriId === santri.id &&
+            a.tanggal === tanggal &&
+            a.sesi.toLowerCase() === sesi.trim().toLowerCase()
+        );
+        if (existing) {
+          existing.status = rec.status;
+          existing.catatan = rec.catatan?.trim() || '-';
+        } else {
+          db.absensiSantri.unshift({
+            id: makeId('abs'),
+            santriId: santri.id,
+            santriNama: santri.nama,
+            tanggal,
+            sesi: sesi.trim(),
+            status: rec.status,
+            catatan: rec.catatan?.trim() || '-',
+            createdAt: now,
+          });
+        }
+        savedCount += 1;
+      }
+
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, savedCount });
+    }
+
+    case 'createSesiSambang': {
+      const { tanggal, jam, kuotaMaks } = payload as {
+        tanggal: string;
+        jam: string;
+        kuotaMaks: number;
+      };
+      if (!tanggal || !jam) {
+        return NextResponse.json({ error: 'Tanggal dan jam sesi wajib diisi.' }, { status: 400 });
+      }
+      const HARI_ID = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+      const d = new Date(`${tanggal}T00:00:00`);
+      const hari = HARI_ID[d.getDay()] || 'Sabtu';
+      const newSesi: SesiSambang = {
+        id: makeId('ses'),
+        hari,
+        tanggal,
+        jam: jam.trim(),
+        kuotaMaks: Math.max(1, Number(kuotaMaks || 20)),
+        terisi: 0,
+      };
+      db.sesiSambang.push(newSesi);
+      db.sesiSambang.sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, sesi: newSesi });
+    }
+
+    case 'createBooking': {
+      const { sesiId, santriId, jumlahTamu, source } = payload as {
+        sesiId: string;
+        santriId: string;
+        jumlahTamu: number;
+        source?: 'admin' | 'wali';
+      };
+      const sesi = db.sesiSambang.find((s) => s.id === sesiId);
+      const santri = db.santri.find((s) => s.id === santriId);
+      if (!sesi || !santri) {
+        return NextResponse.json({ error: 'Sesi atau santri tidak ditemukan.' }, { status: 404 });
+      }
+      if (sesi.terisi >= sesi.kuotaMaks) {
+        return NextResponse.json({ error: 'Kuota sesi sambang sudah penuh.' }, { status: 400 });
+      }
+      const isWaliRequest = source === 'wali';
+      if (!isWaliRequest) {
+        sesi.terisi += 1;
+      }
+      const booking: BookingSambang = {
+        id: makeId('bkn'),
+        kodeBooking: `SMB-${now.slice(2, 7).replace(/-/g, '')}-${String(db.bookingSambang.length + 1).padStart(3, '0')}`,
+        sesiId: sesi.id,
+        hari: sesi.hari,
+        tanggal: sesi.tanggal,
+        jam: sesi.jam,
+        santriId: santri.id,
+        santriNama: santri.nama,
+        namaWali: santri.namaWali,
+        jumlahTamu: Number(jumlahTamu || 2),
+        status: isWaliRequest ? 'Menunggu' : 'Terjadwal',
+        createdAt: now,
+      };
+      db.bookingSambang.unshift(booking);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, booking });
+    }
+
+    case 'updateBookingStatus': {
+      const { bookingId, status } = payload as {
+        bookingId: string;
+        status: BookingSambang['status'];
+      };
+      const booking = db.bookingSambang.find((b) => b.id === bookingId);
+      if (!booking) return NextResponse.json({ error: 'Booking tidak ditemukan.' }, { status: 404 });
+      const sesi = db.sesiSambang.find((s) => s.id === booking.sesiId);
+
+      if (booking.status === 'Menunggu' && status === 'Terjadwal') {
+        if (sesi && sesi.terisi >= sesi.kuotaMaks) {
+          return NextResponse.json({ error: 'Kuota sesi sambang sudah penuh.' }, { status: 400 });
+        }
+        if (sesi) sesi.terisi += 1;
+      } else if (
+        (status === 'Dibatalkan' || status === 'Ditolak') &&
+        (booking.status === 'Terjadwal' || booking.status === 'Check-In')
+      ) {
+        if (sesi && sesi.terisi > 0) sesi.terisi -= 1;
+      }
+
+      booking.status = status;
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
+    }
+
+    case 'updateSettings': {
+      db.settings = { ...db.settings, ...(payload as Partial<typeof db.settings>) };
+      const uniformNominal = Number(db.settings.nominalSyahriahDefault || 0);
+      for (const inv of db.tagihanSyahriah) {
+        if (inv.status !== 'Lunas') {
+          inv.nominal = uniformNominal;
+          inv.diskon = 0;
+          inv.totalTagihan = uniformNominal;
+        }
+      }
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
+    }
+
+    case 'resetDemo': {
+      const fresh = createInitialDatabase();
+      await writeDb(fresh);
+      return NextResponse.json({ ok: true, db: fresh });
+    }
+
+    default:
+      return NextResponse.json({ error: `Action "${action}" tidak dikenal.` }, { status: 400 });
+  }
+}
