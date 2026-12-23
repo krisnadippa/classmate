@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createInitialDatabase } from '@/lib/seed';
 import { PondokDatabase } from '@/lib/types';
 
 interface PondokContextValue {
@@ -84,6 +85,7 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
       .catch((err) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Terjadi kesalahan');
+          setDb((prev) => prev ?? createInitialDatabase());
           setLoading(false);
         }
       });
