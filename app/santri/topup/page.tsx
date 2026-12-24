@@ -1,14 +1,14 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Wallet, CheckCircle2, AlertCircle, Search, UserCheck, X } from 'lucide-react';
+import { Wallet, CheckCircle2, AlertCircle, Search, X } from 'lucide-react';
 import { usePondok } from '@/components/PondokProvider';
 import { formatDateTimeID, formatRupiah, formatRibuan, parseRibuan } from '@/lib/format';
 
 export default function TopUpSaldoPage() {
   const { db, loading, busy, runAction } = usePondok();
   const [santriId, setSantriId] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [nominal, setNominal] = useState('100000');
   const [metode, setMetode] = useState<'Tunai Bendahara' | 'Transfer Bank' | 'QRIS Wali'>('Tunai Bendahara');
@@ -17,7 +17,7 @@ export default function TopUpSaldoPage() {
 
   const filteredSantri = useMemo(() => {
     if (!db) return [];
-    const q = searchQuery.trim().toLowerCase();
+    const q = (searchQuery ?? '').trim().toLowerCase();
     if (!q) return db.santri.slice(0, 8);
     return db.santri
       .filter(
@@ -36,6 +36,12 @@ export default function TopUpSaldoPage() {
 
   const activeId = santriId || db.santri[0]?.id || '';
   const selectedSantri = db.santri.find((s) => s.id === activeId);
+  const displayInputValue =
+    searchQuery !== null
+      ? searchQuery
+      : selectedSantri
+      ? `${selectedSantri.nama} (${selectedSantri.barcode})`
+      : '';
   const amountNum = Number(nominal || 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -97,25 +103,34 @@ export default function TopUpSaldoPage() {
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  value={searchQuery}
-                  onFocus={() => setDropdownOpen(true)}
-                  onBlur={() => setTimeout(() => setDropdownOpen(false), 150)}
+                  value={displayInputValue}
+                  onFocus={() => {
+                    setSearchQuery('');
+                    setDropdownOpen(true);
+                  }}
+                  onBlur={() =>
+                    setTimeout(() => {
+                      setDropdownOpen(false);
+                      setSearchQuery(null);
+                    }, 150)
+                  }
                   onChange={(e) => {
                     setSearchQuery(e.target.value);
                     setDropdownOpen(true);
                   }}
-                  placeholder="Cari nama, NIS, atau barcode..."
-                  className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                  placeholder="Ketik nama, NIS, atau barcode..."
+                  className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-slate-200 text-sm font-medium bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                 />
-                {searchQuery && (
+                {displayInputValue && (
                   <button
                     type="button"
+                    onMouseDown={(e) => e.preventDefault()}
                     onClick={() => {
                       setSearchQuery('');
                       setDropdownOpen(true);
                     }}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600"
-                    aria-label="Hapus pencarian"
+                    aria-label="Cari santri lain"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -138,7 +153,7 @@ export default function TopUpSaldoPage() {
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             setSantriId(s.id);
-                            setSearchQuery('');
+                            setSearchQuery(null);
                             setDropdownOpen(false);
                           }}
                           className={`w-full text-left px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 hover:bg-blue-50/70 transition-colors ${
@@ -158,23 +173,6 @@ export default function TopUpSaldoPage() {
                       );
                     })
                   )}
-                </div>
-              )}
-
-              {selectedSantri && (
-                <div className="mt-2 flex items-center justify-between px-3 py-2 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <UserCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span className="font-semibold text-slate-800 truncate">
-                      {selectedSantri.nama}
-                    </span>
-                    <span className="text-[11px] font-mono text-slate-500 shrink-0">
-                      ({selectedSantri.barcode})
-                    </span>
-                  </div>
-                  <span className="font-bold text-emerald-700 shrink-0 ml-2">
-                    {formatRupiah(selectedSantri.saldo)}
-                  </span>
                 </div>
               )}
             </div>

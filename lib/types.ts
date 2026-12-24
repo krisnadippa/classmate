@@ -138,6 +138,30 @@ export interface PondokSettings {
   targetSyahriahBulanan: number;
 }
 
+export interface PengeluaranPondok {
+  id: string;
+  kode: string;
+  tanggal: string;
+  kategori: string;
+  keterangan: string;
+  nominal: number;
+  buktiNotaUrl?: string;
+  dibuatOleh: string;
+  createdAt: string;
+}
+
+export interface TagihanKantin {
+  id: string;
+  kodeKlaim: string;
+  tanggal: string;
+  jumlahTransaksi: number;
+  nominal: number;
+  catatan: string;
+  status: 'Diajukan' | 'Dibayar';
+  paidAt?: string;
+  createdAt: string;
+}
+
 export interface PondokDatabase {
   settings: PondokSettings;
   santri: Santri[];
@@ -149,4 +173,6 @@ export interface PondokDatabase {
   absensiSantri?: AbsensiSantri[];
   sesiSambang: SesiSambang[];
   bookingSambang: BookingSambang[];
+  pengeluaran?: PengeluaranPondok[];
+  tagihanKantin?: TagihanKantin[];
 }

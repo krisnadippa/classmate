@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Sparkles, Settings, CalendarPlus, MessageCircle } from 'lucide-react';
+import { CheckCircle2, Tag, Settings, CalendarPlus, MessageCircle } from 'lucide-react';
 import { usePondok } from '@/components/PondokProvider';
 import { formatDateID, formatRupiah } from '@/lib/format';
 import { TagihanSyahriah } from '@/lib/types';
@@ -100,9 +100,9 @@ export default function DaftarTagihanPage() {
 
       {/* Uniform Tariff & Batch Month Generator */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-5 bg-gradient-to-br from-blue-600 to-indigo-600 text-white rounded-2xl p-5 flex flex-col justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold text-blue-100">
-            <Sparkles className="w-4 h-4" />
+        <div className="lg:col-span-5 bg-slate-900 text-white rounded-2xl p-5 flex flex-col justify-between">
+          <div className="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <Tag className="w-4 h-4 text-blue-400" />
             Tarif Syahriah Seragam (Semua Santri Sama)
           </div>
           <div className="mt-2">

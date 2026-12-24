@@ -5,10 +5,12 @@ import {
   AbsensiSantri,
   BookingSambang,
   KabarSantri,
+  PengeluaranPondok,
   PondokDatabase,
   ProdukKantin,
   Santri,
   SesiSambang,
+  TagihanKantin,
   TagihanSyahriah,
   TransaksiKantin,
   TopUpSaldo,
@@ -89,6 +91,14 @@ export async function GET() {
     db.absensiSantri = [];
     dirty = true;
   }
+  if (!db.pengeluaran) {
+    db.pengeluaran = [];
+    dirty = true;
+  }
+  if (!db.tagihanKantin) {
+    db.tagihanKantin = [];
+    dirty = true;
+  }
   const { added } = ensureAutoTagihan(db);
   if (added > 0 || dirty) {
     await writeDb(db);
@@ -154,6 +164,7 @@ export async function POST(req: NextRequest) {
       santri.namaWali = p.namaWali?.trim() || '-';
       santri.noWaWali = p.noWaWali?.trim() || '-';
       santri.limitHarian = Math.max(0, Number(p.limitHarian ?? santri.limitHarian));
+      if (typeof p.fotoUrl === 'string') santri.fotoUrl = p.fotoUrl;
       if (p.status) santri.status = p.status;
       await writeDb(db);
       return NextResponse.json({ ok: true, db, updated: santri });
@@ -586,6 +597,102 @@ export async function POST(req: NextRequest) {
       const fresh = createInitialDatabase();
       await writeDb(fresh);
       return NextResponse.json({ ok: true, db: fresh });
+    }
+
+    case 'addPengeluaran': {
+      const p = payload as Partial<PengeluaranPondok>;
+      const nominal = Number(p.nominal || 0);
+      if (!p.keterangan?.trim() || nominal <= 0) {
+        return NextResponse.json(
+          { error: 'Keterangan dan nominal pengeluaran (> 0) wajib diisi.' },
+          { status: 400 }
+        );
+      }
+      if (!db.pengeluaran) db.pengeluaran = [];
+      const item: PengeluaranPondok = {
+        id: makeId('exp'),
+        kode: `EXP-${now.slice(2, 10).replace(/-/g, '')}-${String(db.pengeluaran.length + 1).padStart(3, '0')}`,
+        tanggal: p.tanggal || now.slice(0, 10),
+        kategori: p.kategori || 'Operasional Pondok',
+        keterangan: p.keterangan.trim(),
+        nominal,
+        buktiNotaUrl: p.buktiNotaUrl || '',
+        dibuatOleh: p.dibuatOleh || 'Admin Pondok',
+        createdAt: now,
+      };
+      db.pengeluaran.unshift(item);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, item });
+    }
+
+    case 'deletePengeluaran': {
+      const { pengeluaranId } = payload as { pengeluaranId: string };
+      if (!db.pengeluaran) db.pengeluaran = [];
+      const idx = db.pengeluaran.findIndex((e) => e.id === pengeluaranId);
+      if (idx === -1) {
+        return NextResponse.json({ error: 'Data pengeluaran tidak ditemukan.' }, { status: 404 });
+      }
+      db.pengeluaran.splice(idx, 1);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db });
+    }
+
+    case 'createTagihanKantin': {
+      const { catatan } = (payload || {}) as { catatan?: string };
+      if (!db.tagihanKantin) db.tagihanKantin = [];
+      const totalPenjualan = db.transaksiKantin.reduce((acc, t) => acc + t.total, 0);
+      const totalSudahDitagih = db.tagihanKantin.reduce((acc, k) => acc + k.nominal, 0);
+      const sisaTagih = Math.max(0, totalPenjualan - totalSudahDitagih);
+
+      if (sisaTagih <= 0) {
+        return NextResponse.json(
+          { error: 'Tidak ada saldo penjualan kantin yang belum ditagih.' },
+          { status: 400 }
+        );
+      }
+
+      const klaim: TagihanKantin = {
+        id: makeId('klm'),
+        kodeKlaim: `KLM-${now.slice(2, 10).replace(/-/g, '')}-${String(db.tagihanKantin.length + 1).padStart(3, '0')}`,
+        tanggal: now.slice(0, 10),
+        jumlahTransaksi: db.transaksiKantin.length,
+        nominal: sisaTagih,
+        catatan: catatan?.trim() || 'Penagihan pencairan hasil penjualan kantin POS',
+        status: 'Diajukan',
+        createdAt: now,
+      };
+      db.tagihanKantin.unshift(klaim);
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, klaim });
+    }
+
+    case 'payTagihanKantin': {
+      const { klaimId } = payload as { klaimId: string };
+      if (!db.tagihanKantin) db.tagihanKantin = [];
+      const klaim = db.tagihanKantin.find((k) => k.id === klaimId);
+      if (!klaim) {
+        return NextResponse.json({ error: 'Tagihan kantin tidak ditemukan.' }, { status: 404 });
+      }
+      if (klaim.status === 'Dibayar') {
+        return NextResponse.json({ error: 'Tagihan ini sudah dibayar.' }, { status: 400 });
+      }
+      klaim.status = 'Dibayar';
+      klaim.paidAt = now;
+
+      if (!db.pengeluaran) db.pengeluaran = [];
+      db.pengeluaran.unshift({
+        id: makeId('exp'),
+        kode: `EXP-${now.slice(2, 10).replace(/-/g, '')}-${String(db.pengeluaran.length + 1).padStart(3, '0')}`,
+        tanggal: now.slice(0, 10),
+        kategori: 'Setoran Kantin',
+        keterangan: `Pencairan tagihan kantin (${klaim.kodeKlaim})`,
+        nominal: klaim.nominal,
+        dibuatOleh: 'Admin Pondok',
+        createdAt: now,
+      });
+
+      await writeDb(db);
+      return NextResponse.json({ ok: true, db, klaim });
     }
 
     default:

@@ -11,7 +11,6 @@ import { formatRupiah } from '@/lib/format';
 export default function KartuSantriPage() {
   const { db, loading, runAction } = usePondok();
   const [selectedId, setSelectedId] = useState<string>('');
-  const [showSaldo, setShowSaldo] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
 
   if (loading || !db) {
@@ -37,11 +36,11 @@ export default function KartuSantriPage() {
     reader.readAsDataURL(file);
   };
 
-  // Export clean high-res PNG card using Canvas API (including real Code128-B barcode!)
+  // Export clean 300 DPI CR80 (85.6mm x 53.98mm -> 1011 x 638 px) PNG card
   const handleDownloadPng = async () => {
     if (!activeSantri) return;
-    const width = 780;
-    const height = 490;
+    const width = 1011;
+    const height = 638;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -52,32 +51,40 @@ export default function KartuSantriPage() {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
 
-    // Header gradient
-    const grad = ctx.createLinearGradient(0, 0, width, 0);
-    grad.addColorStop(0, '#1d4ed8');
-    grad.addColorStop(1, '#4f46e5');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, width, 108);
+    // Solid institutional header (no gradient)
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, width, 128);
+    ctx.fillStyle = '#2563eb';
+    ctx.fillRect(0, 128, width, 10);
 
-    ctx.fillStyle = '#dbeafe';
-    ctx.font = 'bold 18px sans-serif';
-    ctx.fillText('KARTU SANTRI DIGITAL', 36, 44);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.fillText('KARTU IDENTITAS SANTRI', 48, 52);
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px sans-serif';
-    ctx.fillText(db.settings.namaPondok, 36, 78);
+    ctx.font = 'bold 30px sans-serif';
+    ctx.fillText(db.settings.namaPondok, 48, 96);
+
+    // Status pill
+    ctx.fillStyle = '#059669';
+    ctx.fillRect(width - 178, 42, 130, 44);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(activeSantri.status.toUpperCase(), width - 113, 71);
+    ctx.textAlign = 'left';
 
     // Photo box
     ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(36, 134, 156, 192);
+    ctx.fillRect(48, 170, 196, 240);
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 2;
-    ctx.strokeRect(36, 134, 156, 192);
+    ctx.strokeRect(48, 170, 196, 240);
 
     if (activeSantri.fotoUrl) {
       await new Promise<void>((resolve) => {
         const img = new Image();
         img.onload = () => {
-          ctx.drawImage(img, 36, 134, 156, 192);
+          ctx.drawImage(img, 48, 170, 196, 240);
           resolve();
         };
         img.onerror = () => resolve();
@@ -90,45 +97,48 @@ export default function KartuSantriPage() {
         .map((n) => n[0])
         .join('')
         .toUpperCase();
-      ctx.fillStyle = '#2563eb';
-      ctx.font = 'bold 42px sans-serif';
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 54px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(initials, 114, 242);
+      ctx.fillText(initials, 146, 308);
       ctx.textAlign = 'left';
     }
 
     // Student details
     ctx.fillStyle = '#64748b';
-    ctx.font = 'bold 16px sans-serif';
-    ctx.fillText('NAMA SANTRI', 220, 160);
+    ctx.font = 'bold 18px sans-serif';
+    ctx.fillText('NAMA LENGKAP', 280, 202);
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 30px sans-serif';
-    ctx.fillText(activeSantri.nama, 220, 198);
+    ctx.font = 'bold 38px sans-serif';
+    ctx.fillText(activeSantri.nama, 280, 248);
 
     ctx.fillStyle = '#64748b';
-    ctx.font = '16px sans-serif';
-    ctx.fillText(`NIS: ${activeSantri.nis}   |   Kelas: ${activeSantri.kelas}`, 220, 238);
-    ctx.fillText(`${activeSantri.asrama} · ${activeSantri.kamar}`, 220, 270);
-    ctx.fillText(`Wali: ${activeSantri.namaWali}`, 220, 302);
+    ctx.font = '22px sans-serif';
+    ctx.fillText(`NIS: ${activeSantri.nis}   |   Kelas: ${activeSantri.kelas}`, 280, 302);
+    ctx.fillText(`${activeSantri.asrama} · ${activeSantri.kamar}`, 280, 344);
+    ctx.fillText(`Wali: ${activeSantri.namaWali}`, 280, 386);
 
-    // Barcode area
+    // Barcode footer
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 442, width, height - 442);
     ctx.strokeStyle = '#e2e8f0';
-    ctx.setLineDash([6, 6]);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(36, 346);
-    ctx.lineTo(width - 36, 346);
+    ctx.moveTo(0, 442);
+    ctx.lineTo(width, 442);
     ctx.stroke();
-    ctx.setLineDash([]);
 
     const { totalWidth, bars } = encodeCode128B(activeSantri.barcode);
-    const barcodeTargetW = width - 120;
+    const barcodeTargetW = width - 160;
     const scale = barcodeTargetW / totalWidth;
-    const startX = 60;
-    const barY = 364;
-    const barH = 74;
+    const startX = 80;
+    const barY = 464;
+    const barH = 96;
 
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(startX - 10, barY - 6, barcodeTargetW + 20, barH + 40);
+    ctx.fillRect(startX - 16, barY - 8, barcodeTargetW + 32, barH + 50);
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.strokeRect(startX - 16, barY - 8, barcodeTargetW + 32, barH + 50);
 
     ctx.fillStyle = '#0f172a';
     for (const bar of bars) {
@@ -136,13 +146,21 @@ export default function KartuSantriPage() {
     }
 
     ctx.fillStyle = '#0f172a';
-    ctx.font = 'bold 20px monospace';
+    ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(activeSantri.barcode, width / 2, barY + barH + 26);
+    ctx.fillText(activeSantri.barcode, width / 2, barY + barH + 30);
+    ctx.textAlign = 'left';
+
+    ctx.fillStyle = '#64748b';
+    ctx.font = '16px sans-serif';
+    ctx.fillText(db.settings.alamatPondok, 48, height - 16);
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillText('Kartu Resmi Santri · 85.6 x 53.98 mm', width - 48, height - 16);
     ctx.textAlign = 'left';
 
     const link = document.createElement('a');
-    link.download = `kartu-santri-${activeSantri.nis}.png`;
+    link.download = `kartu-santri-${activeSantri.nis}-CR80.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
   };
@@ -174,7 +192,7 @@ export default function KartuSantriPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Card Preview */}
-        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col items-center">
+        <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col items-center print:border-0 print:p-0 print:shadow-none print:items-start">
           <div className="no-print w-full flex items-center justify-between mb-6">
             <div>
               <h2 className="text-base font-bold text-slate-900">Preview Template Kartu</h2>
@@ -182,15 +200,6 @@ export default function KartuSantriPage() {
                 Barcode: <span className="font-mono font-semibold text-blue-600">{activeSantri?.barcode}</span>
               </p>
             </div>
-            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showSaldo}
-                onChange={(e) => setShowSaldo(e.target.checked)}
-                className="rounded border-slate-300 text-blue-600"
-              />
-              Tampilkan saldo di preview
-            </label>
           </div>
 
           {activeSantri && (
@@ -198,7 +207,6 @@ export default function KartuSantriPage() {
               santri={activeSantri}
               namaPondok={db.settings.namaPondok}
               alamatPondok={db.settings.alamatPondok}
-              showSaldo={showSaldo}
             />
           )}
 

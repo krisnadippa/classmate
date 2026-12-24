@@ -5,11 +5,13 @@ import { encodeCode128B } from '@/lib/barcode';
 
 export function BarcodeSvg({
   value,
-  height = 46,
+  height = 42,
+  compact = false,
   className = '',
 }: {
   value: string;
   height?: number;
+  compact?: boolean;
   className?: string;
 }) {
   const { totalWidth, bars } = encodeCode128B(value);
@@ -18,7 +20,8 @@ export function BarcodeSvg({
     <div className={`flex flex-col items-center ${className}`}>
       <svg
         viewBox={`0 0 ${totalWidth} ${height}`}
-        className="w-full h-11 bg-white"
+        style={{ height: `${height}px` }}
+        className="w-full bg-white"
         preserveAspectRatio="none"
         aria-label={`Barcode ${value}`}
       >
@@ -34,7 +37,11 @@ export function BarcodeSvg({
           />
         ))}
       </svg>
-      <span className="font-mono text-[11px] font-bold tracking-[0.22em] text-slate-800 mt-1">
+      <span
+        className={`font-mono font-bold text-slate-800 leading-none ${
+          compact ? 'text-[8px] tracking-[0.18em] mt-0.5' : 'text-[11px] tracking-[0.22em] mt-1'
+        }`}
+      >
         {value}
       </span>
     </div>

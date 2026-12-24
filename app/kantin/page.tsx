@@ -510,7 +510,7 @@ export default function KantinPosPage() {
       {successTrx && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="bg-gradient-to-br from-emerald-500 to-teal-600 px-6 py-6 text-white text-center space-y-2">
+            <div className="bg-emerald-600 px-6 py-6 text-white text-center space-y-2">
               <div className="w-12 h-12 rounded-2xl bg-white/20 mx-auto flex items-center justify-center">
                 <CheckCircle2 className="w-7 h-7 text-white" />
               </div>

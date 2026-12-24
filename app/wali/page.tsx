@@ -11,7 +11,7 @@ import {
   BookOpen,
   Activity,
   ShoppingBag,
-  Sparkles,
+  CalendarCheck2,
   AlertCircle,
 } from 'lucide-react';
 import { usePondok } from '@/components/PondokProvider';
@@ -81,7 +81,7 @@ export default function PortalWaliPage() {
   return (
     <div className="space-y-6">
       {/* Hero Profile Card */}
-      <section className="rounded-3xl bg-gradient-to-br from-indigo-600 via-blue-600 to-cyan-600 p-6 sm:p-7 text-white shadow-sm">
+      <section className="rounded-3xl bg-slate-900 p-6 sm:p-7 text-white shadow-sm">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-white/15 backdrop-blur border border-white/25 flex items-center justify-center overflow-hidden shrink-0">
@@ -496,7 +496,7 @@ export default function PortalWaliPage() {
                         : 'bg-blue-50 text-blue-700'
                     }`}
                   >
-                    <Sparkles className="w-3 h-3" />
+                    <CalendarCheck2 className="w-3 h-3" />
                     {b.status === 'Menunggu' ? 'Menunggu ACC' : b.status}
                   </span>
                 </div>
