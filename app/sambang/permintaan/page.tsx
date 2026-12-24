@@ -142,7 +142,72 @@ export default function PermintaanSambangWaliPage() {
         <h2 className="text-base font-bold text-slate-900">
           Daftar Kunjungan Terjadwal &amp; Riwayat ({otherBookings.length})
         </h2>
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden space-y-3">
+          {otherBookings.map((b) => (
+            <div
+              key={b.id}
+              className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-slate-700">{b.kodeBooking}</span>
+                <span
+                  className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                    b.status === 'Check-In'
+                      ? 'bg-blue-50 text-blue-700'
+                      : b.status === 'Selesai'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : b.status === 'Dibatalkan' || b.status === 'Ditolak'
+                      ? 'bg-rose-50 text-rose-700'
+                      : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {b.status}
+                </span>
+              </div>
+              <div>
+                <div className="font-bold text-slate-900 text-sm">{b.santriNama}</div>
+                <div className="text-[11px] text-slate-500">
+                  {b.namaWali} · {b.jumlahTamu} tamu
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {b.hari}, {formatDateID(b.tanggal)} ({b.jam})
+                </div>
+              </div>
+              {(b.status === 'Terjadwal' || b.status === 'Check-In') && (
+                <div className="pt-2 border-t border-slate-200/70 flex justify-end">
+                  {b.status === 'Terjadwal' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        updateStatus(b.id, 'Check-In', `${b.santriNama} sudah Check-In di gerbang.`)
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold"
+                    >
+                      Check-In
+                    </button>
+                  )}
+                  {b.status === 'Check-In' && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        updateStatus(b.id, 'Selesai', `Kunjungan ${b.santriNama} selesai.`)
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
+                    >
+                      Selesai
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">

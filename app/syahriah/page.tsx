@@ -203,7 +203,70 @@ export default function DaftarTagihanPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden space-y-3">
+          {filteredInvoices.map((inv) => (
+            <div
+              key={inv.id}
+              className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-slate-700">{inv.kodeInvoice}</span>
+                <span
+                  className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                    inv.status === 'Lunas'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : inv.status === 'Terkirim'
+                      ? 'bg-blue-50 text-blue-700'
+                      : 'bg-amber-50 text-amber-700'
+                  }`}
+                >
+                  {inv.status}
+                </span>
+              </div>
+              <div>
+                <div className="font-bold text-slate-900 text-sm">{inv.santriNama}</div>
+                <div className="text-[11px] text-slate-500">
+                  {inv.bulan} · Jatuh tempo {formatDateID(inv.jatuhTempo)}
+                </div>
+              </div>
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                <span className="text-sm font-bold text-slate-900">
+                  {formatRupiah(inv.totalTagihan)}
+                </span>
+                {inv.status !== 'Lunas' ? (
+                  <div className="flex items-center gap-1.5">
+                    {formatWaPhone(inv.noWaWali) && (
+                      <a
+                        href={buildWaReminderUrl(inv, db.settings.namaPondok)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-green-50 text-green-700 border border-green-200 font-semibold"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        WA
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => handlePay(inv.id)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Lunas
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-slate-400">{inv.metodeBayar || 'Lunas'}</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">

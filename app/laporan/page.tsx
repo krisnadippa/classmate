@@ -187,7 +187,52 @@ export default function ReportKeuanganPage() {
             Belum ada penagihan dana dari Kantin POS.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden space-y-3">
+              {tagihanKantinList.map((k) => (
+                <div
+                  key={k.id}
+                  className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-slate-700">{k.kodeKlaim}</span>
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        k.status === 'Dibayar'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {k.status}
+                    </span>
+                  </div>
+                  <div className="text-slate-700 font-medium">{k.catatan}</div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                    <div>
+                      <div className="font-bold text-slate-900 text-sm">
+                        {formatRupiah(k.nominal)}
+                      </div>
+                      <div className="text-[11px] text-slate-400">{formatDateID(k.tanggal)}</div>
+                    </div>
+                    {k.status === 'Diajukan' && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setPayClaimTarget(k)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Cairkan
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">
@@ -239,6 +284,7 @@ export default function ReportKeuanganPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 
@@ -262,7 +308,53 @@ export default function ReportKeuanganPage() {
             Belum ada data pengeluaran tercatat.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden space-y-3">
+              {pengeluaranList.map((e) => (
+                <div
+                  key={e.id}
+                  className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-semibold text-slate-600">{e.kode}</span>
+                    <span className="text-[11px] text-slate-400">{formatDateID(e.tanggal)}</span>
+                  </div>
+                  <div>
+                    <div className="font-bold text-slate-900 text-sm">{e.keterangan}</div>
+                    <div className="text-[11px] text-slate-500">{e.kategori}</div>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                    <span className="font-bold text-rose-600 text-sm">
+                      -{formatRupiah(e.nominal)}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {e.buktiNotaUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setNotaPreview(e)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 text-blue-600 font-semibold"
+                        >
+                          <Receipt className="w-3.5 h-3.5" />
+                          Nota
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(e)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-semibold"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">
@@ -313,6 +405,7 @@ export default function ReportKeuanganPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

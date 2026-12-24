@@ -163,7 +163,42 @@ export default function LaporanKantinPage() {
             Belum ada riwayat penagihan ke Admin Pondok.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden space-y-3">
+              {tagihanKantin.map((k) => (
+                <div
+                  key={k.id}
+                  className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-bold text-slate-700">{k.kodeKlaim}</span>
+                    <span
+                      className={`inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                        k.status === 'Dibayar'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {k.status}
+                    </span>
+                  </div>
+                  <div className="text-slate-700 font-medium">{k.catatan}</div>
+                  <div className="flex items-center justify-between pt-1 border-t border-slate-200/70">
+                    <span className="text-[11px] text-slate-400">
+                      {formatDateID(k.tanggal)}
+                      {k.paidAt ? ` · Dibayar ${formatDateTimeID(k.paidAt)}` : ''}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900">
+                      {formatRupiah(k.nominal)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">
@@ -201,6 +236,7 @@ export default function LaporanKantinPage() {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

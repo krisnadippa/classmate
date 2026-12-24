@@ -29,7 +29,37 @@ export default function RiwayatKantinPage() {
           </h2>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden space-y-3">
+          {db.transaksiKantin.map((t) => (
+            <div
+              key={t.id}
+              className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-2.5 text-xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-slate-700">{t.kodeTransaksi}</span>
+                <span className="text-[11px] text-slate-400">{formatDateTimeID(t.createdAt)}</span>
+              </div>
+              <div>
+                <div className="font-bold text-slate-900 text-sm">{t.santriNama}</div>
+                <div className="text-[11px] font-mono text-slate-400">{t.santriBarcode}</div>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white border border-slate-100 text-slate-600">
+                {t.items.map((i) => `${i.nama} (${i.qty}×)`).join(', ')}
+              </div>
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-slate-500">
+                  Saldo: {formatRupiah(t.saldoSebelum)} →{' '}
+                  <strong className="text-emerald-600">{formatRupiah(t.saldoSesudah)}</strong>
+                </span>
+                <span className="font-bold text-rose-600 text-sm">-{formatRupiah(t.total)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">

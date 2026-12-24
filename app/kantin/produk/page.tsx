@@ -95,7 +95,51 @@ export default function ProdukKantinPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        {/* Mobile Card List */}
+        <div className="md:hidden space-y-3">
+          {filtered.map((p) => (
+            <div
+              key={p.id}
+              className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/60 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono font-semibold text-slate-500">
+                    {p.kode} · {p.kategori}
+                  </div>
+                  <div className="text-sm font-bold text-slate-900 mt-0.5">{p.nama}</div>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-700 shrink-0">
+                  Stok {p.stok}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                <div className="text-sm font-bold text-blue-600">{formatRupiah(p.harga)}</div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/kantin/produk/${p.id}/edit`}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-xs font-semibold"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Edit
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(p)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-600 text-xs font-semibold"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Desktop Table */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-slate-100 text-slate-400 uppercase text-[11px]">
