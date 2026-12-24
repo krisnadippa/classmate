@@ -341,7 +341,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
               <span className="font-bold text-slate-900 text-sm">PondokDigital</span>
             </div>
-            <div className="hidden md:block text-xs text-slate-400 font-medium">
+            <div
+              suppressHydrationWarning
+              className="hidden md:block text-xs text-slate-400 font-medium"
+            >
               {db?.settings.namaPondok ?? 'Memuat...'}
             </div>
           </div>

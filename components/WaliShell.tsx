@@ -26,7 +26,10 @@ export function WaliShell({ children }: { children: React.ReactNode }) {
                 Live Report
               </span>
             </div>
-            <div className="text-[11px] text-slate-400 font-medium truncate">
+            <div
+              suppressHydrationWarning
+              className="text-[11px] text-slate-400 font-medium truncate"
+            >
               {db?.settings.namaPondok ?? 'Memuat data pondok...'}
             </div>
           </div>

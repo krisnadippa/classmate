@@ -60,14 +60,14 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.resolve().then(() => {
+    const timer = setTimeout(() => {
       if (cancelled) return;
       const cached = readCachedDb();
       if (cached) {
         setDb(cached);
         setLoading(false);
       }
-    });
+    }, 0);
 
     fetch('/api/db', { cache: 'no-store' })
       .then(async (res) => {
@@ -91,6 +91,7 @@ export function PondokProvider({ children }: { children: React.ReactNode }) {
       });
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, []);
 

@@ -141,7 +141,10 @@ export function KantinShell({ children }: { children: React.ReactNode }) {
                 <Store className="w-3 h-3" />
                 Mode Kantin
               </span>
-              <span className="hidden sm:inline text-xs text-slate-400 font-medium">
+              <span
+                suppressHydrationWarning
+                className="hidden sm:inline text-xs text-slate-400 font-medium"
+              >
                 {db?.settings.namaPondok ?? 'Memuat...'}
               </span>
             </div>
